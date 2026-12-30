@@ -1,4 +1,4 @@
-﻿const button=document.getElementById('sound')
+const button=document.getElementById('sound')
 const events={
  eat:'entity.generic.eat',button:'ui.button.click',in:'item.spyglass.use',out:'item.spyglass.stop_using',
  shot:'item.crossbow.shoot',boom:'entity.generic.explode',bolt:'block.iron_trapdoor.open',
@@ -22,14 +22,20 @@ const bundled={
 const mix={button:.44,in:.42,out:.42,shot:.86,boom:.54,hit:.48,lose:.6,win:.62,load:.72}
 async function loadBundled(){
  const decoder=new OfflineAudioContext(2,1,44100)
+ const pack=await fetch('./sounds.json',{signal:AbortSignal.timeout(12000)})
+  .then(r=>r.ok?r.json():{}).catch(()=>({}))
  const result={}
  await Promise.all(Object.entries(bundled).map(async ([id,names])=>{
   result[id]=(await Promise.all(names.map(async name=>{
    const file=name.includes('.')?name:name+'.ogg'
-   const response=await fetch('./sfx/'+file)
-   if(!response.ok)throw Error(file)
-   return decoder.decodeAudioData(await response.arrayBuffer())
-  })))
+   for(const url of [pack[file],'./sfx/'+file].filter(Boolean)){
+    try{
+     const response=await fetch(url,{signal:AbortSignal.timeout(8000)})
+     if(response.ok)return await decoder.decodeAudioData(await response.arrayBuffer())
+    }catch{}
+   }
+   console.warn('Missing sound',file)
+  }))).filter(Boolean)
  }))
  result.eat=result.grass
  return result
@@ -138,14 +144,14 @@ button.onclick=async()=>{
 document.addEventListener('click',event=>{
  if(event.target.closest('button')&&event.target.closest('button')!==button){wake();playSound('button',.35)}
 },true)
-button.disabled=true
-try{
- if(await loadLocal())folderButton.textContent='기본 효과음으로'
- else bank=await loadBundled()
-}catch(e){
- console.warn('Audio initialization:',e)
- bank=await loadBundled().catch(()=>({}))
+async function initializeAudio(){
+ button.disabled=true
+ button.textContent='소리 준비 중'
+ try{
+  if(await loadLocal().catch(()=>false))folderButton.textContent='기본 효과음으로'
+  else bank=await loadBundled()
+ }catch(e){console.warn('Audio initialization:',e)}
+ button.disabled=false
+ label()
 }
-button.disabled=false
-label()
-
+initializeAudio()

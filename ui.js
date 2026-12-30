@@ -1,10 +1,22 @@
 const $=id=>document.getElementById(id)
-const [icons,widgets,logo,edition]=await Promise.all(['icons','widgets','minecraft','edition'].map(async name=>{
- const image=new Image()
- image.src='./mc1194/'+name+'.png'
- await image.decode()
- return image
-}))
+const art=JSON.parse($('art')?.textContent||'{}')
+export async function artwork(name){
+ const file=name+'.png',url='./mc1194/'+file
+ for(const src of [art[file],url,url+'?retry=1'].filter(Boolean)){
+  const image=new Image()
+  image.src=src
+  try{await image.decode();return image}catch{}
+ }
+ console.warn('Missing image',file)
+ const blank=document.createElement('canvas')
+ blank.width=blank.height=256
+ return blank
+}
+const [icons,widgets,logo,edition,flintIcon,appleIcon]=await Promise.all(
+ ['icons','widgets','minecraft','edition','flint','apple'].map(artwork))
+for(const [file,key] of [['spyglass_scope.png','scope'],['redstone_block.png','blood']]){
+ if(art[file])document.documentElement.style.setProperty('--'+key+'Image','url('+art[file]+')')
+}
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
 function region(w,h,...layers){
  canvas.width=w;canvas.height=h
@@ -37,8 +49,10 @@ export function drawStats(hp,ammo){
  }
 }
 $('slots').innerHTML='<span><img id="rifleIcon" alt="저격총"><b id="count"></b></span>'+
- '<span><img id="flintIcon" src="./mc1194/flint.png" alt="연막탄"></span>'+
- '<span><img id="appleIcon" src="./mc1194/apple.png" alt="사과"></span>'+'<span></span>'.repeat(6)
+ '<span><img id="flintIcon" alt="연막탄"></span>'+
+ '<span><img id="appleIcon" alt="사과"></span>'+'<span></span>'.repeat(6)
+$('flintIcon').src=flintIcon.src||flintIcon.toDataURL()
+$('appleIcon').src=appleIcon.src||appleIcon.toDataURL()
 export function showSlot(slot,flint,apple){
  for(const [i,cell] of [...$('slots').children].entries())cell.classList.toggle('selected',slot===i+1)
  $('flintIcon').hidden=!flint

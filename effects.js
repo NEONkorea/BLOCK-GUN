@@ -1,4 +1,5 @@
-﻿import * as T from 'three'
+import {artwork} from './ui.js'
+import * as T from 'three'
 const V=(...a)=>new T.Vector3(...a)
 const random=()=>Math.random()-.5
 const dust=[0xbfa88f,0x99795e,0xd0bead,0x876853]
@@ -9,11 +10,12 @@ const brick=[0x993e30,0xcb7553,0x8c5343]
 const wood=[0xa15a2e,0x64331d,0xd99858]
 const hit=[0xff544b,0xcf252f,0xffdf9b,0xfffaf2]
 export async function createEffects(scene,front){
- const loader=new T.TextureLoader(),maps={},sprites=[]
+ const maps={},sprites=[]
  const frames=Array.from({length:8},(_,i)=>'generic_'+(7-i))
  const billows=Array.from({length:12},(_,i)=>'big_smoke_'+i)
  await Promise.all([...frames,...billows,'flame','critical_hit','damage','stone','bricks','oak_planks','dirt','redstone_block'].map(async name=>{
-  const map=await loader.loadAsync('./mc1194/'+name+'.png')
+  const map=new T.Texture(await artwork(name))
+  map.needsUpdate=true
   map.colorSpace=T.SRGBColorSpace
   map.minFilter=map.magFilter=T.NearestFilter
   map.generateMipmaps=false

@@ -1,4 +1,4 @@
-﻿<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Blockshot · Sniper Duel</title>
 <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 <style>
@@ -49,13 +49,13 @@ p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;colo
 #hud{pointer-events:none;--slot:min(9.4vw,7.6vh)}
 #cross,#hit,#scope,#score,#note,#bar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 #cross,#hit{font:28px monospace}#hit{color:#ff6767;font-size:40px}
-#scope{height:112.5vmin;width:112.5vmin;background:url('./mc1194/spyglass_scope.png') center/100% 100% no-repeat;image-rendering:pixelated;box-shadow:0 0 0 150vmax black}
+#scope{height:112.5vmin;width:112.5vmin;background:var(--scopeImage,url('./mc1194/spyglass_scope.png')) center/100% 100% no-repeat;image-rendering:pixelated;box-shadow:0 0 0 150vmax black}
 #scope::before,#scope::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#111;box-shadow:0 0 0 1px #ffffff88}
 #scope::before{width:clamp(24px,5vmin,56px);height:2px}
 #scope::after{height:clamp(24px,5vmin,56px);width:2px}
 #scope b{position:absolute;inset:0;margin:auto;width:4px;height:4px;background:#ff3a24;z-index:1}
 #blood{position:absolute;inset:0;overflow:hidden;z-index:2}
-#blood i{position:absolute;background:url('./mc1194/redstone_block.png') center/400% 400%;image-rendering:pixelated}
+#blood i{position:absolute;background:var(--bloodImage,url('./mc1194/redstone_block.png')) center/400% 400%;image-rendering:pixelated}
 #score{top:5%;padding:6px 16px;background:#0007;white-space:pre}
 #keyHint{position:absolute;top:10%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:.78em;background:#0008;padding:5px 9px;color:#fff3b0}
 #note{top:66%}#bar{top:72%;height:7px;width:180px;background:#141024}#bar div{height:100%;background:#a5ff40}
@@ -101,7 +101,18 @@ p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;colo
 <div class="shade" hidden id="modal"><div class="panel"><h2></h2><div id="guide">
 <p>이동 · 정지<kbd>W A S D · 키 떼기</kbd></p><p>전력 질주<kbd>Ctrl + W 또는 W 두 번</kbd></p><p>점프 · 웅크리기<kbd>Space · Shift</kbd></p><p>조준 · 발사<kbd>우클릭 유지 · 좌클릭</kbd></p><p>장전 · 메뉴<kbd>R · Esc</kbd></p><p>1 저격총 · 2 연막탄 · 3 사과</p><p>연막탄 던지기<kbd>2 → Q</kbd></p><p>사과 먹기<kbd>3 → 우클릭 5초</kbd></p><hr><p>머리 20　몸 10　다리 5</p><p>허기 2칸 = 1발 · 자연 회복 없음</p><p style="color:#fff3b0;font-size:.85em">키 잠금이 안 되면 Ctrl을 뗀 뒤 W를 누르세요.</p></div>
 <button id="soundFolder">원본 음원 선택</button><button id="resume"></button><button id="home">메인으로</button></div></div>
-<script type="module" src="game.js"></script></html>
+<script type="module">
+try{
+ await import('./game.js')
+}catch(error){
+ console.error('Game initialization:',error)
+ const button=document.getElementById('play')
+ button.textContent='다시 불러오기'
+ button.disabled=false
+ button.onclick=()=>location.reload()
+ document.getElementById('menuNotice').textContent='로딩 실패 · '+(error.message||'네트워크 연결을 확인해 주세요.')
+}
+</script></html>
 
 
 
