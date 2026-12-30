@@ -1,0 +1,108 @@
+﻿<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Blockshot · Sniper Duel</title>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<style>
+@font-face{font-family:Pixel;src:url('./node_modules/galmuri/dist/Galmuri11-Bold.woff2')}
+*{box-sizing:border-box;user-select:none}
+body{margin:0;background:#17161b;color:white;font:clamp(14px,2.65vh,24px) Pixel,monospace;text-shadow:2px 2px #171617;overflow:hidden}
+canvas,#menu,#hud,.shade{position:absolute;inset:0;width:100%;height:100%}
+[hidden]{display:none!important}
+#menu{background:linear-gradient(#07142b12 25%,#0c0a1329 60%,#10090b99);backdrop-filter:blur(1.8px)}
+header{position:absolute;top:12%;width:min(76vw,125vh);left:50%;transform:translateX(-50%)}
+#title{width:100%;image-rendering:pixelated;filter:drop-shadow(0 .7vh #17131588)}
+#splash{position:absolute;right:-3%;bottom:4%;font-size:min(3vw,4.9vh);color:#ffff43;transform:rotate(-13deg);text-shadow:3px 3px #44321d;animation:pulse .62s ease-in-out infinite alternate}
+@keyframes pulse{to{scale:1.055}}
+main,.panel{width:min(76vw,65vh);display:grid;gap:1.45vh}
+main{position:absolute;top:48%;left:50%;transform:translateX(-50%)}
+.row,footer{display:flex;justify-content:space-between;gap:1.4vh}
+footer{position:absolute;bottom:1.7vh;left:1.4vw;right:1.4vw;font-size:.86em}
+button{width:100%;height:max(28px,6.5vh);cursor:pointer;background:var(--button) center/100% 100%;border:0;font:inherit;color:white;text-shadow:2px 2px #353238;image-rendering:pixelated}
+button:hover,button:focus-visible{background-image:var(--hover);outline:none}
+button:active{padding-top:4px}
+button:disabled{background-image:var(--disabled);color:#aaa;cursor:wait}
+.row button{background-image:var(--buttonShort)}
+.row button:hover,.row button:focus-visible{background-image:var(--hoverShort)}.row{margin-top:2.3vh}
+.shade{display:grid;place-items:center;background:#0f0919aa;z-index:5}
+#menu:has(~ #lobby:not([hidden])) main{visibility:hidden}
+#lobby{background:#080b13cf}
+#lobby h2{margin:0}
+#roomCode,#code{font:inherit;font-size:min(7vh,10vw);letter-spacing:.32em;padding-left:.32em;text-align:center;color:#ff5}
+#roomCode{user-select:text}
+#code{width:100%;background:#121212;color:white;border:3px solid #aaa;user-select:text}
+#code:focus{outline:2px solid white}
+#lobby form{display:grid;gap:1.45vh}
+#roomStatus{min-height:1.6em;color:#eee}
+#menuNotice{color:#ffda83;text-align:center}
+#death{position:absolute;inset:0;z-index:4;pointer-events:none;text-align:center;
+ background:linear-gradient(#9c070765,#7e13138c 55%,#530606bb);animation:deathIn .18s ease-out}
+@keyframes deathIn{from{opacity:0}to{opacity:1}}
+#death h1{margin:17vh 0 4vh;font:normal clamp(28px,6.4vh,72px) Pixel;text-shadow:4px 4px #3e1515}
+#deathScore{margin-top:2.4vh}
+#deathScore strong{font-weight:normal;color:#ffff55}
+#respawn{margin-top:13vh;color:#ffebba}
+#death:not([hidden])~.shade.results{background:transparent;align-items:start;padding-top:61vh}
+.results .panel h2,.results #soundFolder{display:none}
+#hud.dead>:not(#inventory){display:none}
+.panel{text-align:center;max-height:95vh;overflow:auto}
+h2{font:inherit;font-size:1.35em}
+p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;color:#fff5a3}
+#hud{pointer-events:none;--slot:min(9.4vw,7.6vh)}
+#cross,#hit,#scope,#score,#note,#bar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#cross,#hit{font:28px monospace}#hit{color:#ff6767;font-size:40px}
+#scope{height:112.5vmin;width:112.5vmin;background:url('./mc1194/spyglass_scope.png') center/100% 100% no-repeat;image-rendering:pixelated;box-shadow:0 0 0 150vmax black}
+#scope::before,#scope::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#111;box-shadow:0 0 0 1px #ffffff88}
+#scope::before{width:clamp(24px,5vmin,56px);height:2px}
+#scope::after{height:clamp(24px,5vmin,56px);width:2px}
+#scope b{position:absolute;inset:0;margin:auto;width:4px;height:4px;background:#ff3a24;z-index:1}
+#blood{position:absolute;inset:0;overflow:hidden;z-index:2}
+#blood i{position:absolute;background:url('./mc1194/redstone_block.png') center/400% 400%;image-rendering:pixelated}
+#score{top:5%;padding:6px 16px;background:#0007;white-space:pre}
+#keyHint{position:absolute;top:10%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:.78em;background:#0008;padding:5px 9px;color:#fff3b0}
+#note{top:66%}#bar{top:72%;height:7px;width:180px;background:#141024}#bar div{height:100%;background:#a5ff40}
+#inventory{--u:min(.51vw,.37vh);position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:calc(182 * var(--u));image-rendering:pixelated}
+#info{display:flex;justify-content:space-between}
+#hearts,#ammo{display:flex}
+#ammo{flex-direction:row-reverse}
+#info i{width:calc(9 * var(--u));height:calc(9 * var(--u));background-size:100% 100%;margin-right:calc(-1 * var(--u))}
+#ammo i{margin:0 0 0 calc(-1 * var(--u))}
+#meter{margin:var(--u) 0 calc(2 * var(--u));height:calc(5 * var(--u));background:var(--xp) center/100% 100%}
+#meter div{height:100%;background:var(--xpFull) center/100% 100%}
+#slots{display:flex;padding:0 var(--u);height:calc(22 * var(--u));background:var(--hotbar) center/100% 100%}
+#slots span{position:relative;flex:1;height:100%}
+#slots span.selected::before{content:'';position:absolute;left:calc(-2 * var(--u));top:calc(-1 * var(--u));width:calc(24 * var(--u));height:calc(23 * var(--u));background:var(--selected) center/100% 100%}
+#slots img{position:absolute;width:80%;left:10%;top:13%;image-rendering:pixelated}
+#slots #rifleIcon{width:98%;left:1%;top:4%}
+
+#itemHint{position:absolute;bottom:calc(44 * var(--u));width:100%;text-align:center;font-size:calc(7 * var(--u));white-space:nowrap}
+#count{position:absolute;right:10%;bottom:6%;font:calc(8 * var(--u)) Pixel}#hurt{position:absolute;inset:0;box-shadow:inset 0 0 16vmin 3vmin #ff1212;opacity:0}
+#cross{width:3px;height:3px;mix-blend-mode:difference}#cross:before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:5.55vh;height:5.55vh;background:var(--reticle) center/100% 100%;image-rendering:pixelated}
+#cross i{position:absolute;width:3px;height:10px;background:white;transform-origin:1.5px 1.5px;transform:rotate(var(--r,0deg)) translateY(var(--gap,32px))}
+#cross i:nth-child(2){--r:90deg}#cross i:nth-child(3){--r:180deg}#cross i:nth-child(4){--r:270deg}
+#focusGame{position:absolute;top:35%;left:50%;transform:translateX(-50%);width:min(76vw,65vh);z-index:3;pointer-events:auto}
+</style><canvas></canvas>
+<div id="menu"><header><img id="title" alt="Minecraft Java Edition"><div id="splash">Blockshot!</div></header>
+<main><button id="play" disabled><span>불러오는 중</span></button>
+<button id="join" disabled>맵 참여</button>
+<button id="help">조작법</button>
+<div class="row"><button id="sound">소리 켜짐</button><button id="full">전체 화면</button></div><div id="menuNotice" role="status"></div></main>
+<footer><span>Blockshot 1v1</span><span>네팔의 고대 사원</span></footer></div>
+<div id="hud" hidden><button id="focusGame" hidden>대결 시작 · 클릭하여 조작</button><div id="hurt" style="z-index:2"></div><div id="scope" hidden><b></b></div><div id="blood"></div><div id="score"></div><div id="keyHint" hidden>창 닫기 방지 · Ctrl을 뗀 뒤 W 또는 W 두 번</div><div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit" hidden>×</div><div id="note"></div><div id="bar"><div></div></div><div id="inventory"><div id="itemHint"></div><div id="info"><div id="hearts"></div><div id="ammo"></div></div><div id="meter"><div></div></div><div id="slots"></div></div></div>
+<section id="lobby" class="shade" hidden><div class="panel">
+<h2 id="roomTitle"></h2><div id="roomCode" hidden></div>
+<div id="roomStatus" role="status"></div>
+<form id="enterRoom" hidden><input id="code" aria-label="4자리 맵 번호" placeholder="0000" inputmode="numeric" maxlength="4" autocomplete="off" required pattern="[0-9]{4}">
+<button id="connect">참여하기</button></form>
+<button id="cancelRoom">취소</button></div></section>
+<section id="death" hidden role="status">
+<h1>죽었습니다!</h1><div id="deathReason"></div>
+<div id="deathScore">나 <strong id="myWins"></strong>　:　<strong id="theirWins"></strong> 상대</div>
+<div id="respawn"></div>
+</section>
+<div class="shade" hidden id="modal"><div class="panel"><h2></h2><div id="guide">
+<p>이동 · 정지<kbd>W A S D · 키 떼기</kbd></p><p>전력 질주<kbd>Ctrl + W 또는 W 두 번</kbd></p><p>점프 · 웅크리기<kbd>Space · Shift</kbd></p><p>조준 · 발사<kbd>우클릭 유지 · 좌클릭</kbd></p><p>장전 · 메뉴<kbd>R · Esc</kbd></p><p>1 저격총 · 2 연막탄 · 3 사과</p><p>연막탄 던지기<kbd>2 → Q</kbd></p><p>사과 먹기<kbd>3 → 우클릭 5초</kbd></p><hr><p>머리 20　몸 10　다리 5</p><p>허기 2칸 = 1발 · 자연 회복 없음</p><p style="color:#fff3b0;font-size:.85em">키 잠금이 안 되면 Ctrl을 뗀 뒤 W를 누르세요.</p></div>
+<button id="soundFolder">원본 음원 선택</button><button id="resume"></button><button id="home">메인으로</button></div></div>
+<script type="module" src="game.js"></script></html>
+
+
+
+

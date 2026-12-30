@@ -1,0 +1,10 @@
+node_modules/
+*.jar
+assets/
+*.zip
+*.log
+.env
+.env.*
+tests/*.jpg
+tests/*.png
+.DS_Store

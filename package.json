@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "galmuri": "^2.40.3",
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1",
+    "ws": "^8.23.4"
+  },
+  "name": "blockshot",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node tests/multiplayer.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
