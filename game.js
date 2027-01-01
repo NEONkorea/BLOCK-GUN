@@ -1,11 +1,11 @@
 import {lobby,leave,send} from './lobby.js'
-﻿import {wake,playSound,stepSound} from './audio.js'
+import {wake,playSound,stepSound} from './audio.js'
 import {createEffects} from './effects.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {acceleratedRaycast,computeBoundsTree} from './node_modules/three-mesh-bvh/build/index.module.js'
 const $=id=>document.getElementById(id),V=(...args)=>new T.Vector3(...args),pi=Math.PI
-import {drawStats,showSlot} from './ui.js'
+import {drawStats,showSlot,artwork} from './ui.js'
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas'),antialias:true})
 renderer.autoClear=false
 const scene=new T.Scene(),front=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.035,240),view=new T.PerspectiveCamera(42,1,.01,40)
@@ -67,7 +67,7 @@ front.add(weaponSun,new T.HemisphereLight(0xecf6ff,0xb7b1cd,1.8))
 const rim=new T.DirectionalLight(0xc6a1ff,4)
 rim.position.set(4,3,-6);front.add(rim)
 const loader=new GLTFLoader()
-const [map,skin,rifle]=await Promise.all(['old_temple_site_in_nepal','steve_rig','amethyst_rifle'].map(async f=>{
+const [map,skin,rifle,bowModel]=await Promise.all(['old_temple_site_in_nepal','steve_rig','amethyst_rifle','minecraft_crossbow'].map(async f=>{
  const root=(await loader.loadAsync(f+'.glb')).scene
  root.traverse(o=>{if(o.isMesh){
  let m=o.material
@@ -160,7 +160,7 @@ const contact=new T.Mesh(new T.PlaneGeometry(1.28,.95),new T.ShaderMaterial({
 }))
 contact.rotation.x=-pi/2;contact.position.y=.014;actor.add(contact)
 const held=weapon();held.position.set(.39,1.32,.19);held.scale.setScalar(.88);actor.add(held)
-// Render the equipped GLB once, with transparent padding, into the first slot.
+// Render the equipped GLB once, with transparent padding, for the loadout and hotbar.
 function rifleIcon(){
  const preview=new T.Scene(),cam=new T.OrthographicCamera(-.98,.98,.98,-.98,.01,10)
  const gun=weapon()
@@ -178,7 +178,7 @@ function rifleIcon(){
  renderer.shadowMap.needsUpdate=true
  const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size)
  for(let y=0;y<size;y++)img.data.set(pixels.subarray(y*size*4,(y+1)*size*4),(size-1-y)*size*4)
- ctx.putImageData(img,0,0);$('rifleIcon').src=canvas.toDataURL()
+ ctx.putImageData(img,0,0);$('gunPreview').src=canvas.toDataURL()
 }
 rifleIcon()
 async function pixelItem(id){
@@ -246,16 +246,154 @@ bareArm.rotation.set(0,0,0)
 front.add(bareArm)
 bareArm.visible=false
 grasp.visible=dropped.visible=false
-let slot=1,hasSmoke=true,hasApple=true,eating=0,smokeAge=-1,fallTime=0
+// The supplied mesh lies on the XY plane with its stock along the diagonal.
+const boltTexture=new T.Texture(await artwork('bolt'))
+boltTexture.colorSpace=T.SRGBColorSpace
+boltTexture.magFilter=boltTexture.minFilter=T.NearestFilter
+boltTexture.repeat.set(.5,5/32);boltTexture.offset.y=27/32;boltTexture.needsUpdate=true
+const shaft=new T.PlaneGeometry(.86,.27)
+const feathers=new T.MeshBasicMaterial({map:boltTexture,alphaTest:.45,side:T.DoubleSide})
+function arrowMesh(){
+ const arrow=new T.Group()
+ for(const turn of [0,pi/2]){
+  const side=new T.Mesh(shaft,feathers)
+  side.rotation.x=turn
+  arrow.add(side)
+ }
+ return arrow
+}
+function makeBow(){
+ const group=new T.Group(),model=bowModel.clone(),base=new T.Group()
+ model.position.set(-.69,-1.4,.1875)
+ // Replace the static string cubes on this model with moving limbs of the string.
+ for(const n of [57,59,61,63,65,67])model.getObjectByName('Object_'+n).visible=false
+ base.rotation.set(-pi/2,0,-3*pi/4)
+ base.add(model);group.add(base)
+ const string=[-1,1].map(()=>box(group,[.025,.025,1],[0,0,0],0xd9d6c7))
+ const bolt=arrowMesh()
+ bolt.rotation.y=pi/2;bolt.scale.setScalar(1.65)
+ group.add(bolt)
+ group.drawString=(t,loaded)=>{
+  bolt.visible=loaded||t>.48
+  bolt.position.set(0,.09,-.73+t*.61)
+  string.forEach((piece,i)=>{
+   const edge=(i?1:-1)*1.06,z=-.22+t*.83
+   piece.position.set(edge/2,.067,(z-.28)/2)
+   piece.scale.z=Math.hypot(edge,z+.28)
+   piece.rotation.y=Math.atan2(edge,-.28-z)
+  })
+ }
+ return group
+}
+const bowView=makeBow(),remoteBow=makeBow()
+front.add(bowView);actor.add(remoteBow)
+bowView.visible=remoteBow.visible=false
+remoteBow.scale.setScalar(.42)
+const fists=new T.Group(),hands=[bareArm.clone(),bareArm.clone()]
+fists.add(...hands);front.add(fists);fists.visible=false
+for(const arm of hands){arm.visible=true;arm.scale.setScalar(.155)}
+let remoteLoaded=true,arrowSerial=0
+const arrows=[]
+function clearArrows(){
+ for(const a of arrows)a.mesh.removeFromParent()
+ arrows.length=0
+}
+function jab(){
+ if(punch>0)return
+ punch=.25;playSound('swing',.6,1.55)
+ const dir=camera.getWorldDirection(V())
+ actor.updateMatrixWorld(true)
+ const wall=cast(camera.position,dir,3)
+ ray.far=wall?.distance??3
+ const hit=ray.intersectObjects(targets,false)[0]
+ if(hit)fx.blood(hit.point)
+ transmit('punch',{hit:!!hit})
+}
+function bowSound(volume){
+ playSound('bowShot',volume,1.22);playSound('swing',volume*.8,1.8)
+}
+function fireArrow(){
+ ammo--;cool=.18;status();bowSound(.8)
+ const dir=camera.getWorldDirection(V()),origin=camera.position.clone()
+ const id=++arrowSerial
+ launch(id,origin,dir,true)
+ transmit('arrow',{origin:origin.toArray(),dir:dir.toArray(),id})
+}
+function launch(id,pos,dir,local){
+ const mesh=arrowMesh()
+ mesh.position.copy(pos);mesh.visible=false;scene.add(mesh)
+ arrows.push({local,id,mesh,pos,speed:dir.normalize().multiplyScalar(63),age:0,stuck:false})
+}
+function stopArrow(id,pos,hit){
+ const a=arrows.find(a=>!a.local&&a.id===id)
+ if(a){
+  a.stuck=true;a.mesh.position.copy(pos);a.mesh.visible=!hit
+ }
+}
+const shaftAxis=V(1,0,0)
+function advanceArrows(dt){
+ if(!arrows.length)return
+ actor.updateMatrixWorld(true)
+ for(let i=arrows.length-1;i>=0;i--){
+  const a=arrows[i]
+  a.age+=dt
+  if(a.age>4){a.mesh.removeFromParent();arrows.splice(i,1);continue}
+  if(a.stuck)continue
+  // 3.15 blocks per tick with 1% drag and 0.05 blocks/tick² gravity.
+  for(let left=dt;left>0&&!a.stuck;left-=.05){
+   const h=Math.min(left,.05),dir=a.speed.clone().normalize(),distance=a.speed.length()*h
+   const wall=cast(a.pos,dir,distance)
+   ray.far=wall?.distance??distance
+   const hit=a.local&&ray.intersectObjects(targets,false)[0]
+   a.mesh.quaternion.setFromUnitVectors(shaftAxis,dir)
+   if(wall||hit){
+    a.pos.copy((hit||wall).point);a.stuck=true
+    if(a.local){
+     transmit('impact',{id:a.id,pos:a.pos.toArray(),hit:!!hit})
+     if(hit)fx.blood(a.pos)
+    }
+   }else a.pos.addScaledVector(dir,distance)
+   a.mesh.position.copy(a.pos)
+   a.mesh.visible=!hit&&a.age>.025
+   a.speed.multiplyScalar(Math.pow(.99,20*h));a.speed.y-=20*h
+  }
+ }
+}
+function animateHands(reach,sway,bounce,idle){
+ fists.visible=slot===1
+ bowView.visible=slot===2&&bow
+ if(fists.visible){
+  for(const [i,arm] of hands.entries()){
+   const side=i?1:-1,extend=i?Math.sin(pi*Math.pow(1-punch/.25,.72)):0
+   arm.position.set(side*(.33*reach-.16*extend)+.016*sway,-.325+.025*bounce+idle+.12*extend,-.07-.33*extend)
+   arm.rotation.set(1.96+.2*extend,side*(.21+.18*extend),side*.08,'YXZ')
+  }
+ }
+ if(bowView.visible){
+  const f=reload?1-reload/loadTime:0
+  const lift=step(0,.13,f)-step(.86,1,f)
+  const draw=reload?step(.1,.9,f):ammo?1:0
+  const snap=cool/.18,empty=!ammo&&!reload?1-snap:0
+  const shake=Math.sin(f*102)*draw*lift*.004
+  bowView.drawString(draw*(1-snap),!!ammo&&snap<.52)
+  bowView.scale.setScalar(.31)
+  bowView.position.set(.025+.22*empty+.1*lift+.016*sway+shake,-.211-.05*empty+.014*bounce+idle+.02*lift+.045*snap,-.78+.12*snap-.09*draw*lift)
+  bowView.rotation.set(.07+.09*snap-.2*lift-.12*empty+lagY,.035+.25*empty+.19*lift+lagX,-.05-.21*lift+.02*sway,'YXZ')
+ }
+}
+let holdingDraw=false
+let bow=false,peerBow=false,capacity=2,loadTime=4.5,punch=0,peerPunch=0,peerSlot=2,peerLoading=0
+let slot=2,hasSmoke=true,hasApple=true,eating=0,smokeAge=-1,fallTime=0
 const dropVelocity=V()
 function resetGear(){
  pieces.length=crumbs.count=0
- slot=1;hasSmoke=hasApple=true;eating=fallTime=0;smokeAge=-1
+ slot=2;hasSmoke=hasApple=true;eating=fallTime=0;smokeAge=-1
  grasp.visible=dropped.visible=bareArm.visible=false
  $('itemHint').textContent=''
 }
 function equip(n){
  if(finish||n===slot)return
+ holdingDraw=false
  if(reload)transmit('cancelReload')
  if(eating)transmit('cancelEat')
  slot=n;aim=false;zoom=eating=reload=0
@@ -263,7 +401,7 @@ function equip(n){
  status()
 }
 function dropSmoke(){
- if(slot!==2||!hasSmoke||finish)return
+ if(slot!==3||!hasSmoke||finish)return
  hasSmoke=false;dropped.visible=true;fallTime=0
  dropped.scale.setScalar(.43);dropped.rotation.set(0,yaw,0,'YXZ')
  const angle=clamp(pitch+.42,-1.32,1.37)
@@ -348,7 +486,7 @@ const fx=await createEffects(scene,front)
 let gait=0,run=0,land=0,peerWalk=0,peerStride=0,air=0
 let mode='menu'
 function menu(){
- remoteDrop.visible=false
+ remoteDrop.visible=false;clearArrows();bowView.visible=false;fists.visible=false
  leave();unlockControls();clearInput();$('menuNotice').textContent=''
  resetDeath()
  resetGear()
@@ -395,15 +533,16 @@ function shotDirection(){
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 function status(){
  showSlot(slot,hasSmoke,hasApple)
- $('itemHint').textContent=slot===1?'':slot===2?(hasSmoke?'연막탄  ·  Q로 던지기':'연막탄 소진  ·  1 저격총'):(hasApple?'사과  ·  우클릭 5초':'사과 소진  ·  1 저격총')
+ $('itemHint').textContent=['','주먹',bow?'쇠뇌':'',hasSmoke?'연막탄  ·  Q로 던지기':'연막탄 소진',hasApple?'사과  ·  우클릭 5초':'사과 소진'][slot]
  $('score').textContent='나   '+wins+'    :    '+losses+'   상대'
- drawStats(hp,ammo)
+ drawStats(hp,ammo,capacity)
 }
 // Browser shortcuts can be intercepted only while a fullscreen keyboard lock is active.
-const gameKeys=['KeyW','KeyA','KeyS','KeyD','KeyR','KeyQ','Digit1','Digit2','Digit3','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight']
+const gameKeys=['KeyW','KeyA','KeyS','KeyD','KeyR','KeyQ','Digit1','Digit2','Digit3','Digit4','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight']
 const isCtrl=code=>code==='ControlLeft'||code==='ControlRight'
 let captured=false,lockGeneration=0,sprintReady=false,jumpQueued=0,stepOffset=0
 function clearInput(){
+ releaseDraw()
  if(eating)transmit('cancelEat')
  eating=0
  keys.clear();aim=sprint=sprintReady=false;lastW=-Infinity;jumpQueued=0
@@ -451,7 +590,11 @@ function round(){
  remotePos.copy(peer);remotePitch=0;remoteDuck=0;syncTime=0;fallen=false
  remoteDrop.visible=remoteApple.visible=remoteFlint.visible=false;held.visible=true
  velocity.set(0,0,0);ground=true
- yaw=side===1?0:pi;pitch=-.009;hp=enemy=20;ammo=5
+ yaw=side===1?0:pi;pitch=-.009;hp=enemy=20;ammo=capacity
+ punch=peerPunch=peerLoading=0;peerSlot=2
+ held.visible=!peerBow;remoteBow.visible=peerBow
+ $('rifleIcon').src=$(bow?'bowPreview':'gunPreview').src
+ clearArrows()
  fx.clear()
  coyote=0;footing='Stone';stepOffset=lagX=lagY=gait=run=land=peerWalk=peerStride=air=0
  zoom=reload=cool=finish=flash=damageTime=notice=walk=charge=kick=duck=0
@@ -506,9 +649,9 @@ onkeydown=e=>{
   sprintReady=false
   lastW=sprint?-Infinity:performance.now()
  }
- if(/^Digit[123]$/.test(e.code))equip(Number(e.code.at(-1)))
+ if(/^Digit[1234]$/.test(e.code))equip(Number(e.code.at(-1)))
  if(e.code==='KeyQ')dropSmoke()
- if(e.code==='KeyR'&&slot===1&&ammo<5&&!reload&&!finish){reload=4.5;transmit('reload');playSound('start')}
+ if(e.code==='KeyR')beginReload()
  if(e.code==='Escape')pause()
 }
 onkeyup=e=>{
@@ -522,16 +665,33 @@ onmousemove=e=>{
  lagY=clamp(lagY+e.movementY*sens*.2,-.06,.06)
  yaw-=e.movementX*sens;pitch=clamp(pitch-e.movementY*sens,-pi/2,pi/2)
 }
+function beginReload(hold=false){
+ if(slot!==2||ammo>=capacity||reload||finish)return
+ holdingDraw=hold;reload=loadTime;aim=false;transmit('reload');playSound('start')
+}
 onmousedown=e=>{
  if(mode!=='game'||!document.pointerLockElement||finish)return
- if(e.button===2&&slot===1)aim=true
- if(e.button===2&&slot===3&&hasApple&&!eating){
+ if(e.button===2&&slot===2){
+  if(!bow)aim=true
+  else if(ammo)fire()
+  else beginReload(true)
+ }
+ if(e.button===2&&slot===4&&hasApple&&!eating){
   if(hp===20)message('체력이 가득 찼습니다')
   else {eating=eatDuration;transmit('eat')}
  }
  if(e.button===0)fire()
 }
-onmouseup=e=>{if(e.button===2){if(eating)transmit('cancelEat');aim=false;eating=0}}
+function releaseDraw(){
+ if(holdingDraw&&reload){reload=0;transmit('cancelReload')}
+ holdingDraw=false
+}
+onmouseup=e=>{
+ if(e.button!==2)return
+ releaseDraw()
+ if(eating)transmit('cancelEat')
+ aim=false;eating=0
+}
 function message(s,t=.9){$('note').textContent=s;notice=t}
 function resetDeath(){
  $('death').hidden=true
@@ -559,8 +719,11 @@ function endRound(won,reason='상대의 저격에 당했습니다.')
  playSound(won?'win':'lose')
 }
 function fire(){
- if(slot!==1||finish||reload||cool>0)return
+ if(finish)return
+ if(slot===1)return jab()
+ if(slot!==2||reload||cool>0)return
  if(!ammo){playSound('empty');message('R 키로 장전');return}
+ if(bow)return fireArrow()
  ammo--;cool=cycle;kick=1;kickSide=(Math.random()-.5)*.052;blast(1);status()
  actor.updateMatrixWorld(true);const sight=shotDirection()
  const wall=cast(camera.position,sight)
@@ -667,11 +830,11 @@ function movement(dt){
  const crouch=k('ShiftLeft')||k('ShiftRight')||Number(!!surfaceAt(player,player.y+1.501,player.y+1.799))
  const height=crouch?1.5:1.8
  duck=T.MathUtils.damp(duck,crouch,22,dt)
- if(z<=0||crouch||aim||eating)sprint=false
+ if(z<=0||crouch||aim||eating||(bow&&reload))sprint=false
  else if(k('ControlLeft')||k('ControlRight'))sprint=true
 
  // Scale ground friction and air drag from a 20 Hz reference to the current substep.
- const speed=(crouch?1.295:aim||eating?1.65:sprint?5.612:4.317)/Math.max(1,Math.hypot(x,z))
+ const speed=(crouch?1.295:aim||eating||(bow&&reload)?1.65:sprint?5.612:4.317)/Math.max(1,Math.hypot(x,z))
  const response=1-Math.pow(ground ? .546 : .91,dt*20)
  const sin=Math.sin(yaw),cos=Math.cos(yaw)
  velocity.x+=((x*cos-z*sin)*speed-velocity.x)*response
@@ -736,15 +899,22 @@ function receive(m){
  }
  switch(m.type){
   case 'round':
+   bow=m.weapon==='bow';peerBow=m.opponent==='bow'
+   capacity=bow?8:2;loadTime=bow?5.5:4.5
    if(m.round===1)startMatch()
    roundId=m.round;round();animateView(0)
    break
   case 'pose':
    remotePos.fromArray(m.pos);remotePitch=m.pitch;remoteDuck=m.duck ? .35 : 0
    actor.rotation.y=m.yaw+pi/2
-   held.visible=m.slot===1
-   remoteApple.visible=m.slot===3&&!m.empty
-   remoteFlint.visible=m.slot===2&&!m.empty
+   peerSlot=m.slot
+   held.visible=m.slot===2&&!peerBow
+   remoteBow.visible=m.slot===2&&peerBow
+   if(!m.loading)peerLoading=0
+   else if(!peerLoading)peerLoading=.001
+   remoteLoaded=m.loaded
+   remoteApple.visible=m.slot===4&&!m.empty
+   remoteFlint.visible=m.slot===3&&!m.empty
    remoteDrop.visible=!!m.smoke
    if(m.smoke){
     remoteDrop.position.fromArray(m.smoke);remoteDrop.scale.setScalar(.43)
@@ -752,6 +922,12 @@ function receive(m){
    }
    fx.remoteSmoke(remoteDrop.position,m.age,camera.position)
    break
+  case 'punch':peerPunch=.25;break
+  case 'arrow':
+   charge=.19;launch(m.id,V(...m.origin),V(...m.dir),false)
+   bowSound(.7/(1+peer.distanceTo(player)/25))
+   break
+  case 'impact':stopArrow(m.id,V(...m.pos),m.hit);break
   case 'shot':
    charge=.19
    fx.shoot(held.localToWorld(V(1.45,0,0)),V(...m.end),null,m.hit,false,false)
@@ -762,10 +938,10 @@ function receive(m){
     hp=m.hp;fx.hurt(m.amount);damageTime=.48;playSound('hurt')
     velocity.addScaledVector(player.clone().sub(peer).setY(0).normalize(),7)
     velocity.y=4.6;ground=false;message('피격  −'+m.amount)
-    if(!hp)endRound(false,m.fall?'세상 밖으로 떨어졌습니다.':m.amount===20?'상대에게 헤드샷을 당했습니다.':undefined)
+    if(!hp)endRound(false,m.fall?'세상 밖으로 떨어졌습니다.':m.amount===1?'상대의 주먹에 쓰러졌습니다.':peerBow?'상대의 화살에 맞았습니다.':m.amount===20?'상대에게 헤드샷을 당했습니다.':undefined)
    }else{
     enemy=m.hp;flash=.36;playSound('hit')
-    message(({20:'헤드샷',10:'몸',5:'다리'})[m.amount]+'  −'+m.amount+'   /   상대  '+enemy+' HP')
+    message((m.amount===1?'주먹':bow?'쇠뇌':({20:'헤드샷',10:'몸',5:'다리'})[m.amount])+'  −'+m.amount+'   /   상대  '+enemy+' HP')
     if(!enemy)endRound(true)
    }
    status()
@@ -791,7 +967,7 @@ function updatePeer(dt){
  if(syncTime<=0){
   syncTime=1/30
   transmit('pose',{pos:player.toArray(),yaw,pitch,duck:duck>.5,slot,
-   empty:slot===2?!hasSmoke:slot===3&&!hasApple,
+   empty:slot===3?!hasSmoke:slot===4&&!hasApple,
    smoke:dropped.visible?dropped.position.toArray():null,age:smokeAge})
  }
  const prev=peer.clone()
@@ -814,6 +990,16 @@ function updatePeer(dt){
  parts[3].rotation.z=clamp(remotePitch,-.85,.85)+charge*.34
  held.rotation.z=parts[3].rotation.z+charge*.49
  held.position.set(.39-charge*.55,1.32+lift+breath+.03*swing-remoteDuck,.19)
+ if(peerSlot===1){
+  parts[2].rotation.z=.9+.98*Math.sin(pi*peerPunch/.25)+swing*.15
+  parts[4].rotation.z=1.02-swing*.15
+ }
+ if(remoteBow.visible){
+  if(peerLoading)peerLoading+=dt
+  remoteBow.drawString(peerLoading?step(.5,5,peerLoading):remoteLoaded?1:0,remoteLoaded)
+  remoteBow.position.set(.6-charge*.48,1.27+lift-remoteDuck,0)
+  remoteBow.rotation.set(0,-pi/2,parts[3].rotation.z+.15*charge,'ZXY')
+ }
  for(const item of [remoteApple,remoteFlint])item.position.set(.57,1.14+lift-remoteDuck,.29)
 }
 function animateView(dt){
@@ -822,13 +1008,13 @@ function animateView(dt){
  const scoped=zoom>.75
  if(scoped===$('scope').hidden)playSound(scoped?'in':'out',.48)
  $('scope').hidden=!scoped;$('cross').hidden=scoped||!!reload
- fp.visible=slot===1&&!scoped
+ fp.visible=slot===2&&!bow&&!scoped
  gait=T.MathUtils.damp(gait,ground?Math.min(1,Math.hypot(velocity.x,velocity.z)/4):0,14,dt)
  run=T.MathUtils.damp(run,sprint&&!reload&&!eating?1:0,10,dt)
  air=T.MathUtils.damp(air,ground?0:clamp(velocity.y/8,-1,1),12,dt)
  land=Math.max(0,land-dt*5)
  const bob=gait*(1+run*.2)*(1-duck*.7),sway=bob*Math.sin(walk),bounce=bob*Math.cos(2*walk)
- const elapsed=cycle-cool
+ const elapsed=bow?cycle:cycle-cool
  flare.visible=elapsed<.089
  flashLight.intensity=.72*(1-step(0,.105,elapsed))
  flare.scale.setScalar(1-step(.038,.089,elapsed))
@@ -848,16 +1034,17 @@ function animateView(dt){
  camera.updateProjectionMatrix()
  const gap=Math.min(innerHeight*.22,innerHeight*.5*Math.tan(spreadAngle())/Math.tan(T.MathUtils.degToRad(camera.fov/2)))
  $('cross').style.setProperty('--gap',Math.round(gap)+'px')
- for(const line of $('cross').children)line.hidden=slot!==1
- $('itemHint').hidden=!!eating||!!finish
- grasp.visible=slot!==1
- flint.visible=slot===2&&hasSmoke
- apple.visible=slot===3&&hasApple
+ for(const line of $('cross').children)line.hidden=slot!==2||bow
+ $('itemHint').hidden=!!eating||!!finish||slot===2
+ grasp.visible=slot>=3
+ flint.visible=slot===3&&hasSmoke
+ apple.visible=slot===4&&hasApple
  // Java 1.19.4 applies the eating transform before the hand and item offsets.
  const fraction=eating/eatDuration
  const lift=eating?1-Math.pow(fraction,27):0
  const chew=eating&&fraction<.8 ? .1*Math.abs(Math.cos(eating*20*pi/4)) : 0
  const reach=Math.min(1,view.aspect/1.6)
+ animateHands(reach,sway,bounce,idle)
  const fovScale=Math.tan(view.fov*pi/360)/Math.tan(35*pi/180)
  grasp.rotation.set(lift*pi/18,lift*pi/2,lift*pi/6,'YXZ')
  grasp.position.set(T.MathUtils.lerp(.53*reach*fovScale,.56,lift),
@@ -871,12 +1058,12 @@ function animateView(dt){
  updateCrumbs(dt)
  bareArm.visible=grasp.visible&&!flint.visible&&!apple.visible
  if(bareArm.visible){
-  const toss=slot===2&&dropped.visible?Math.sin(pi*clamp(fallTime/.36,0,1)):0
+  const toss=slot===3&&dropped.visible?Math.sin(pi*clamp(fallTime/.36,0,1)):0
   bareArm.position.set(.62*reach+.015*sway-.16*toss,-.57+.018*bounce+.08*toss,-.36)
   bareArm.rotation.set(2.26-.38*toss,.52,-.22,'YXZ')
  }
 
- const t=reload?4.5-reload:0
+ const t=reload?loadTime-reload:0
  const tilt=step(0,.65,t)-step(3.75,4.5,t)
  const drop=step(.75,1.6,t)-step(2,2.85,t)
  const cyclePose=reload?0:step(.32,.68,elapsed)-step(1.23,1.71,elapsed)
@@ -896,12 +1083,12 @@ function animateView(dt){
  $('hearts').style.transform='translateY('+Math.sin(damageTime*64)*damageTime*8+'px)'
  $('hit').hidden=flash<=0
  targets.forEach(m=>m.material.emissive.setRGB(flash*2,0,0))
- const progress=eating?1-fraction:reload?t/4.5:1-cool/cycle
+ const progress=eating?1-fraction:reload?t/loadTime:slot===1?1-punch/.25:1-cool/(bow ? .18 : cycle)
  $('meter').firstChild.style.clipPath='inset(0 '+100*(1-progress)+'% 0 0)'
  $('bar').hidden=!reload
  $('bar').firstChild.style.width=progress*100+'%'
  if(!finish&&(notice<=0||reload)){
-  $('note').textContent=reload?'장전 중　'+reload.toFixed(1)+'초':slot===1&&!ammo?'R 키로 장전':''
+  $('note').textContent=reload?'장전 중　'+reload.toFixed(1)+'초':slot===2&&!ammo?'R 키로 장전':''
  }
 
 }
@@ -919,8 +1106,8 @@ function tick(dt){
  }
  roundTime+=dt
  for(let t of [3.7,1.7,1.12,.68])if(reload>t&&reload-dt<=t)playSound(t>1.5?'load':'bolt',.35)
- if(reload>0&&(reload=Math.max(0,reload-dt))===0){ammo=5;status();playSound('ready')}
- if(slot===1&&!reload&&cool>0){
+ if(reload>0&&(reload=Math.max(0,reload-dt))===0){holdingDraw=false;ammo=capacity;status();playSound('ready')}
+ if(slot===2&&!bow&&!reload&&cool>0){
   for(const [time,hz] of [[.66,660],[.91,280],[1.27,440],[1.44,235]]){
    if(cycle-cool<time&&cycle-cool+dt>=time){
     playSound(time<1?'bolt':'close',.26,hz/520+.4)
@@ -928,10 +1115,11 @@ function tick(dt){
   }
  }
  cool=cool-dt<1e-6?0:cool-dt;flash=Math.max(0,flash-dt);damageTime=Math.max(0,damageTime-dt)
+ punch=Math.max(0,punch-dt);peerPunch=Math.max(0,peerPunch-dt)
  notice-=dt;charge=Math.max(0,charge-dt);kick=Math.max(0,kick-dt*1.26)
  const steps=Math.ceil(dt*100)
  for(let i=0;i<steps&&!finish;i++)movement(dt/steps)
- if(!finish){updateGear(dt);updatePeer(dt)}
+ if(!finish){updateGear(dt);updatePeer(dt);advanceArrows(dt)}
  animateView(dt)
 }
 menu()

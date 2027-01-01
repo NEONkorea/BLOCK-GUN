@@ -62,7 +62,7 @@ p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;colo
 #inventory{--u:min(.51vw,.37vh);position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:calc(182 * var(--u));image-rendering:pixelated}
 #info{display:flex;justify-content:space-between}
 #hearts,#ammo{display:flex}
-#ammo{flex-direction:row-reverse}
+
 #info i{width:calc(9 * var(--u));height:calc(9 * var(--u));background-size:100% 100%;margin-right:calc(-1 * var(--u))}
 #ammo i{margin:0 0 0 calc(-1 * var(--u))}
 #meter{margin:var(--u) 0 calc(2 * var(--u));height:calc(5 * var(--u));background:var(--xp) center/100% 100%}
@@ -79,6 +79,21 @@ p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;colo
 #cross i{position:absolute;width:3px;height:10px;background:white;transform-origin:1.5px 1.5px;transform:rotate(var(--r,0deg)) translateY(var(--gap,32px))}
 #cross i:nth-child(2){--r:90deg}#cross i:nth-child(3){--r:180deg}#cross i:nth-child(4){--r:270deg}
 #focusGame{position:absolute;top:35%;left:50%;transform:translateX(-50%);width:min(76vw,65vh);z-index:3;pointer-events:auto}
+#choose{background:#0d0a13b8}
+#loadout{width:min(88vw,88vh);padding:2.8vh;background:#c6c6c6;color:#383838;text-shadow:none;border:4px solid #111;box-shadow:inset 4px 4px white,inset -4px -4px #555;text-align:left}
+#loadout h2{font-size:1.2em;margin:0 0 2vh}
+#weapons{display:flex;gap:2vh}
+#weapons button{background:#888;height:auto;padding:1.5vh 0 2vh;box-shadow:inset 4px 4px #424242,inset -4px -4px white}
+#weapons button:hover,#weapons button:focus-visible,#weapons .chosen{background:#67699b;outline:3px solid #ffff96;color:#ff8}
+#weapons img{display:block;margin:auto;height:min(22vh,27vw);image-rendering:pixelated}
+#weapons small{display:block;margin-top:1vh;color:white;font-size:.78em}
+#readyState{text-align:center;margin:2.3vh auto;font-size:.88em}
+#ammo{position:absolute;left:calc(100% + 4 * var(--u));bottom:0;flex-direction:row;align-items:center;gap:calc(2 * var(--u));height:calc(22 * var(--u));padding:0 calc(3 * var(--u));font-size:calc(8 * var(--u));line-height:1;background:#111a}
+@media(max-aspect-ratio: 23/20){#ammo{left:auto;right:0;bottom:calc(29 * var(--u));height:calc(12 * var(--u));background:none}}
+#ammo img{width:calc(13 * var(--u));height:calc(13 * var(--u))}
+#ammo b{font-weight:normal}
+#fistIcon{position:absolute;inset:29% 25% 21%;background:#bc805e;box-shadow:inset -.4vh -.55vh #92593e,inset .3vh .4vh #dfa383,0 .5vh #16121180}
+#fistIcon:after{content:'';position:absolute;top:22%;left:-20%;width:43%;height:51%;background:#d9976d;box-shadow:0 .35vh #a16244}
 </style><canvas></canvas>
 <div id="menu"><header><img id="title" alt="Minecraft Java Edition"><div id="splash">Blockshot!</div></header>
 <main><button id="play" disabled><span>불러오는 중</span></button>
@@ -93,13 +108,21 @@ p{display:flex;justify-content:space-between;margin:.8em 0}kbd{font:inherit;colo
 <form id="enterRoom" hidden><input id="code" aria-label="4자리 맵 번호" placeholder="0000" inputmode="numeric" maxlength="4" autocomplete="off" required pattern="[0-9]{4}">
 <button id="connect">참여하기</button></form>
 <button id="cancelRoom">취소</button></div></section>
-<section id="death" hidden role="status">
+<section class="shade" id="choose" hidden><div id="loadout">
+<h2>주 무기 선택</h2>
+<div id="weapons">
+<button id="sniper"><img id="gunPreview" alt="">1　저격총<small>2발 · 망원 조준</small></button>
+<button id="bow"><img id="bowPreview" alt="">2　쇠뇌<small>8발 · 빠른 연사</small></button>
+</div><div id="readyState" role="status"></div>
+<button id="quitChoice">나가기</button>
+</div></section>
+<section id="death"  hidden role="status">
 <h1>죽었습니다!</h1><div id="deathReason"></div>
 <div id="deathScore">나 <strong id="myWins"></strong>　:　<strong id="theirWins"></strong> 상대</div>
 <div id="respawn"></div>
 </section>
 <div class="shade" hidden id="modal"><div class="panel"><h2></h2><div id="guide">
-<p>이동 · 정지<kbd>W A S D · 키 떼기</kbd></p><p>전력 질주<kbd>Ctrl + W 또는 W 두 번</kbd></p><p>점프 · 웅크리기<kbd>Space · Shift</kbd></p><p>조준 · 발사<kbd>우클릭 유지 · 좌클릭</kbd></p><p>장전 · 메뉴<kbd>R · Esc</kbd></p><p>1 저격총 · 2 연막탄 · 3 사과</p><p>연막탄 던지기<kbd>2 → Q</kbd></p><p>사과 먹기<kbd>3 → 우클릭 5초</kbd></p><hr><p>머리 20　몸 10　다리 5</p><p>허기 2칸 = 1발 · 자연 회복 없음</p><p style="color:#fff3b0;font-size:.85em">키 잠금이 안 되면 Ctrl을 뗀 뒤 W를 누르세요.</p></div>
+<p>이동 · 정지<kbd>W A S D · 키 떼기</kbd></p><p>전력 질주<kbd>Ctrl + W 또는 W 두 번</kbd></p><p>점프 · 웅크리기<kbd>Space · Shift</kbd></p><p>저격 조준 · 공격<kbd>우클릭 유지 · 좌클릭</kbd></p><p>장전 · 메뉴<kbd>R · Esc</kbd></p><p>1 주먹 · 2 주 무기 · 3 연막탄 · 4 사과</p><p>연막탄 던지기<kbd>3 → Q</kbd></p><p>사과 먹기<kbd>4 → 우클릭 5초</kbd></p><p>쇠뇌 발사<kbd>좌클릭 또는 우클릭</kbd></p><p>쇠뇌 장전<kbd>R 또는 빈 상태에서 우클릭 유지</kbd></p><hr><p>저격총　머리 20　몸 10　다리 5</p><p>주먹 3블록 · 피해 1 · 자연 회복 없음</p><p style="color:#fff3b0;font-size:.85em">키 잠금이 안 되면 Ctrl을 뗀 뒤 W를 누르세요.</p></div>
 <button id="soundFolder">원본 음원 선택</button><button id="resume"></button><button id="home">메인으로</button></div></div>
 <script type="module">
 try{

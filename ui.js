@@ -42,15 +42,20 @@ for(const [i,x] of [0,61,52].entries()){
  texture('heart'+i,9,9,[icons,16,0,9,9],...layers)
  texture('food'+i,9,9,[icons,16,27,9,9],...(x?[[icons,x,27,9,9]]:[]))
 }
-export function drawStats(hp,ammo){
- $('count').textContent=ammo
- for(const [id,type,value] of [['ammo','food',ammo*4],['hearts','heart',hp]]){
-  $(id).innerHTML=Array.from({length:10},(_,i)=>'<i style="background-image:var(--'+type+Math.min(2,Math.max(0,value-2*i))+')"></i>').join('')
- }
+const [arrow,bowIcon]=await Promise.all(['arrow','crossbow'].map(artwork))
+$('bowPreview').src=bowIcon.src||bowIcon.toDataURL()
+$('ammo').innerHTML='<img alt="잔탄"><b></b> / <img alt="최대"><b></b>'
+for(const icon of $('ammo').querySelectorAll('img'))icon.src=arrow.src||arrow.toDataURL()
+export function drawStats(hp,ammo,capacity){
+ const counts=$('ammo').querySelectorAll('b')
+ counts[0].textContent=ammo
+ counts[0].style.color=ammo?'white':'#ff7070'
+ counts[1].textContent=capacity
+ $('hearts').innerHTML=Array.from({length:10},(_,i)=>'<i style="background-image:var(--heart'+Math.min(2,Math.max(0,hp-2*i))+')"></i>').join('')
 }
-$('slots').innerHTML='<span><img id="rifleIcon" alt="저격총"><b id="count"></b></span>'+
+$('slots').innerHTML='<span><i id="fistIcon"></i></span><span><img id="rifleIcon" alt="주 무기"></span>'+
  '<span><img id="flintIcon" alt="연막탄"></span>'+
- '<span><img id="appleIcon" alt="사과"></span>'+'<span></span>'.repeat(6)
+ '<span><img id="appleIcon" alt="사과"></span>'+'<span></span>'.repeat(5)
 $('flintIcon').src=flintIcon.src||flintIcon.toDataURL()
 $('appleIcon').src=appleIcon.src||appleIcon.toDataURL()
 export function showSlot(slot,flint,apple){

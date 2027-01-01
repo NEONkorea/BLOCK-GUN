@@ -4,6 +4,7 @@ export function leave(){
  clearTimeout(timeout)
  const previous=socket
  socket=null
+ $('choose').hidden=true
  previous?.close()
  $('lobby').hidden=true
 }
@@ -54,14 +55,37 @@ export function lobby(receive,disconnected){
     $('roomTitle').textContent='맵 번호'
     $('roomCode').hidden=false
     $('roomCode').textContent=m.code
-    $('roomStatus').textContent='상대가 참여하면 대결이 시작됩니다.'
+    $('roomStatus').textContent='상대가 참여하면 무기를 선택합니다.'
     return
    }
-   if(m.type==='round')$('lobby').hidden=true
+   if(m.type==='choose'){
+    $('lobby').hidden=true;$('choose').hidden=false
+    $('readyState').textContent='숫자 키 또는 클릭으로 선택하세요'
+    for(const b of [$('sniper'),$('bow')]){b.disabled=false;b.classList.remove('chosen')}
+    $('sniper').focus()
+    return
+   }
+   if(m.type==='round')$('lobby').hidden=$('choose').hidden=true
    receive(m)
    if(m.type==='over')leave()
   }
  }
+ function pick(weapon,button){
+  if(button.disabled||$('choose').hidden)return
+  send({type:'pick',weapon})
+  button.classList.add('chosen')
+  $('sniper').disabled=$('bow').disabled=true
+  $('readyState').textContent='선택 완료 · 상대를 기다리는 중…'
+ }
+ $('sniper').onclick=()=>pick('rifle',$('sniper'))
+ $('bow').onclick=()=>pick('bow',$('bow'))
+ $('quitChoice').onclick=()=>{leave();disconnected()}
+ window.addEventListener('keydown',e=>{
+  if($('choose').hidden||e.repeat)return
+  if(e.code==='Digit1')$('sniper').click()
+  if(e.code==='Digit2')$('bow').click()
+  if(e.code==='Escape')$('quitChoice').click()
+ })
  $('play').disabled=$('join').disabled=false
  $('play').lastElementChild.textContent='맵 생성'
  $('play').onclick=()=>show(false)

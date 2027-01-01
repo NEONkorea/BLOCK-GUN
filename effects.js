@@ -281,7 +281,7 @@ export async function createEffects(scene,front){
   bloodLayer.replaceChildren();splashes.length=0
   vent=flights.length=particles.length=0
  }
- return {step,shoot,tick,clear,hurt,smokescreen,remoteSmoke}
+ return {step,shoot,tick,clear,hurt,smokescreen,remoteSmoke,blood:p=>puff(p,'redstone_block',18,.075,4,.45,10)}
 }
 
 

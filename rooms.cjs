@@ -26,8 +26,8 @@ module.exports=function attachRooms(server){
  function start(room){
   room.round++
   room.active=true
-  room.state=room.players.map(()=>({hp:20,ammo:5,last:0,apple:true,eating:0,reload:0}))
-  room.players.forEach((ws,seat)=>send(ws,{type:'round',seat,round:room.round,score:room.score}))
+  room.state=room.players.map(ws=>({hp:20,ammo:ws.capacity,last:0,punch:0,arrows:new Map(),apple:true,eating:0,reload:0}))
+  room.players.forEach((ws,seat)=>send(ws,{type:'round',seat,weapon:ws.weapon,opponent:room.players[1-seat].weapon,round:room.round,score:room.score}))
  }
  function damage(room,seat,amount,fall=false){
   const victim=room.state[seat]
@@ -58,25 +58,31 @@ module.exports=function attachRooms(server){
     const room=rooms.get(m.code)
     if(!room||room.players.length!==1)return send(ws,{type:'error',text:room?'이미 두 명이 참가한 맵입니다.':'해당 맵을 찾을 수 없습니다.'})
     room.players.push(ws);ws.room=room
-    start(room)
+    broadcast(room,{type:'choose'})
    }
    return
   }
   const room=ws.room,seat=room.players.indexOf(ws)
+  if(!room.round&&room.players.length===2&&m.type==='pick'&&!ws.weapon&&['rifle','bow'].includes(m.weapon)){
+   ws.weapon=m.weapon;ws.capacity=m.weapon==='bow'?8:2
+   if(room.players.every(p=>p.weapon))start(room)
+   return
+  }
   if(!room.active||m.round!==room.round)return
   const other=room.players[1-seat],s=room.state[seat]
-  if(s.reload&&now>=s.reload){s.ammo=5;s.reload=0}
+  if(s.reload&&now>=s.reload){s.ammo=ws.capacity;s.reload=0}
   switch(m.type){
    case 'pose':{
-    if(!point(m.pos)||!Number.isFinite(m.yaw)||!Number.isFinite(m.pitch)||![1,2,3].includes(m.slot))return
+    if(!point(m.pos)||!Number.isFinite(m.yaw)||!Number.isFinite(m.pitch)||![1,2,3,4].includes(m.slot))return
     if(now-ws.poseAt<20||other.bufferedAmount>65536)return
     ws.poseAt=now
+    s.pos=m.pos
     const smoke=point(m.smoke)&&Number.isFinite(m.age)&&m.age>=-1&&m.age<=10
     send(other,{type:'pose',pos:m.pos,yaw:m.yaw,pitch:m.pitch,duck:m.duck===true,
-     slot:m.slot,empty:!!m.empty,smoke:smoke?m.smoke:null,age:smoke?m.age:-1})
+     slot:m.slot,loading:!!s.reload,loaded:s.ammo>0,empty:!!m.empty,smoke:smoke?m.smoke:null,age:smoke?m.age:-1})
     break
    }
-   case 'reload':if(!s.reload&&s.ammo<5)s.reload=now+4400;break
+   case 'reload':if(!s.reload&&s.ammo<ws.capacity)s.reload=now+(ws.weapon==='bow'?5400:4400);break
    case 'cancelReload':s.reload=0;break
    case 'eat':if(s.apple&&s.hp<20&&!s.eating)s.eating=now;break
    case 'cancelEat':s.eating=0;break
@@ -87,7 +93,31 @@ module.exports=function attachRooms(server){
     }else send(ws,{type:'retryHeal'})
     break
    case 'fall':damage(room,seat,20,true);break
+   case 'punch':{
+    if(now-s.punch<215)return
+    s.punch=now
+    send(other,{type:'punch'})
+    const target=room.state[1-seat].pos
+    if(m.hit&&s.pos&&target&&Math.hypot(s.pos[0]-target[0],s.pos[2]-target[2])<4&&Math.abs(s.pos[1]-target[1])<5)damage(room,1-seat,1)
+    break
+   }
+   case 'arrow':
+    if(ws.weapon!=='bow'||!point(m.origin)||!point(m.dir)||!Number.isSafeInteger(m.id)||now-s.last<120||!s.ammo||s.reload)return
+    s.last=now;s.ammo--
+    for(const [id,time] of s.arrows)if(now-time>5000)s.arrows.delete(id)
+    s.arrows.set(m.id,now)
+    send(other,{type:'arrow',origin:m.origin,dir:m.dir,id:m.id})
+    break
+   case 'impact':{
+    const time=s.arrows.get(m.id)
+    if(!time||now-time>5000||!point(m.pos))return
+    s.arrows.delete(m.id)
+    send(other,{type:'impact',id:m.id,pos:m.pos,hit:!!m.hit})
+    if(m.hit)damage(room,1-seat,Math.min(11,Math.ceil(6.3*Math.pow(.99,(now-time)/50))+randomInt(5)))
+    break
+   }
    case 'shot':
+    if(ws.weapon!=='rifle')return
     if(!point(m.end)||![0,5,10,20].includes(m.amount)||now-s.last<1775||!s.ammo||s.reload)return
     s.last=now;s.ammo--;s.eating=0
     send(other,{type:'shot',end:m.end,hit:!!m.amount})

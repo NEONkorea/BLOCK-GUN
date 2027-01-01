@@ -1,5 +1,6 @@
 const button=document.getElementById('sound')
 const events={
+ bowShot:'item.crossbow.shoot',swing:'entity.player.attack.sweep',
  eat:'entity.generic.eat',button:'ui.button.click',in:'item.spyglass.use',out:'item.spyglass.stop_using',
  shot:'item.crossbow.shoot',boom:'entity.generic.explode',bolt:'block.iron_trapdoor.open',
  close:'block.iron_trapdoor.close',empty:'block.dispenser.fail',start:'item.crossbow.loading_start',
@@ -11,6 +12,7 @@ const events={
 // CC0 effects, bundled for offline use. See sfx/CREDITS.md.
 const steps=material=>[0,1,2].map(i=>'footstep_'+material+'_00'+i)
 const bundled={
+ bowShot:['metalLatch'],swing:['clothBelt2'],
  button:['click_001'],in:['switch_001'],out:['switch_002'],
  shot:['sfx_weapon_shotgun2.wav','sfx_weapon_shotgun1.wav'],boom:['sfx_exp_medium3.wav'],
  bolt:['metalLatch'],close:['metalClick'],empty:['impactMetal_light_001'],
